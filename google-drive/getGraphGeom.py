@@ -1,3 +1,4 @@
+import os
 import osmnx as ox
 import networkx as nx
 import folium
@@ -21,7 +22,13 @@ print(f'Node info: {nodes_gdf.info()}')
 print(f'Edge info: {edges_gdf.info()}')
 
 A = nx.to_numpy_array(G)
-np.save("adj_matrix", A)
+
+# Ensure data directory exists
+data_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
+os.makedirs(data_dir, exist_ok=True)
+
+# Save adjacency matrix into data/
+np.save(os.path.join(data_dir, "adj_matrix.npy"), A)
 
 
 # Calculate map center
@@ -89,12 +96,12 @@ for node_id in major_intersections:
     ).add_to(m)
 
 
-nodes_gdf.to_csv("node_data.csv")
-edges_gdf.to_csv("edges_data.csv")
+nodes_gdf.to_csv(os.path.join(data_dir, "node_data.csv"))
+edges_gdf.to_csv(os.path.join(data_dir, "edges_data.csv"))
 
-# Save the map
-m.save("dublin_interactive_osmnx.html")
-print("Interactive map saved as 'dublin_interactive_osmnx.html'")
+# Save the map into data/
+m.save(os.path.join(data_dir, "dublin_interactive_osmnx.html"))
+print("Interactive map saved as 'data/dublin_interactive_osmnx.html'")
 
 # Display basic graph info
 print(f"Graph contains {len(G.nodes)} nodes and {len(G.edges)} edges")

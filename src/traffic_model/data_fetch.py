@@ -17,81 +17,128 @@ import zipfile
 import pandas as pd
 import requests
 import networkx as nx
-import re
+
 from urllib.parse import urljoin
+import re
 
+try:
+    from bs4 import BeautifulSoup
+except ImportError:
+    BeautifulSoup = None
 
-BASE_URLS = [
-    # Note: SmartDublin hosting/naming can change; we try a few sensible bases
-    "https://data.smartdublin.ie/datasets/traffic/SCATS/Volumes",
-    "https://data.smartdublin.ie/datasets/traffic/SCATS",
+# Dataset pages that actually host the SCATS resources
+DATASET_PAGES = [
+    # 2024
+    "https://data.smartdublin.ie/dataset/dcc-scats-detector-volume-jan-jun-2024",
+    "https://data.smartdublin.ie/dataset/dcc-scats-detector-volume-jul-dec-2024",
+    # 2025
+    "https://data.smartdublin.ie/dataset/dcc-scats-detector-volume-jan-jun-2025",
+    # older examples (keep a couple as fallbacks)
+    "https://data.smartdublin.ie/dataset/dcc-scats-detector-volume-jan-jun-2020",
+]
+# A tag search page as a last resort
+SEARCH_PAGES = [
+    "https://data.smartdublin.ie/dataset?tags=detector&tags=volumes",
 ]
 
+MONTH_ALIASES = {
+    "jan": "january", "feb": "february", "mar": "march", "apr": "april",
+    "may": "may", "jun": "june", "jul": "july", "aug": "august",
+    "sep": "september", "oct": "october", "nov": "november", "dec": "december",
+}
 
-def _candidate_filenames(month: str, year: int) -> list[str]:
-    # Try a variety of month tokens and separators
-    month_tokens = [
-        month,
-        month[:3],
-        month.capitalize(),
-        month[:3].capitalize(),
-        month.upper(),
-    ]
-    month_tokens = list(dict.fromkeys([m for m in month_tokens if m]))
-    patterns = [
-        "SCATS_Volumes_{m}{y}.zip",
-        "SCATS_Volumes_{m}_{y}.zip",
-        "SCATS_Volume_{m}{y}.zip",
-        "SCATS_Volume_{m}_{y}.zip",
-    ]
-    candidates: list[str] = []
-    for mt in month_tokens:
-        for p in patterns:
-            candidates.append(p.format(m=mt, y=year))
-    return candidates
+def _norm_month_token(m: str) -> list[str]:
+    m = m.strip().lower()
+    full = MONTH_ALIASES.get(m[:3], m)
+    # generate tokens we’ve seen in real links (e.g., scatsapril2024.zip)
+    return list({full, full.capitalize(), full[:3], full[:3].capitalize(), full.upper()})
+
+def _abs_url(base: str, href: str) -> str:
+    return urljoin(base if base.endswith("/") else base + "/", href)
+
+def get_scats_download_links(pages: list[str] | str) -> list[str]:
+    """
+    Scrape dataset/listing pages for *actual* SCATS ZIP download links.
+    We specifically look for anchors whose href contains '/download/' and ends with '.zip'.
+    """
+    if isinstance(pages, str):
+        pages = [pages]
+    links: list[str] = []
+    for base in pages:
+        try:
+            resp = requests.get(base, timeout=30)
+            resp.raise_for_status()
+        except Exception:
+            continue
+        text = resp.text
+        # Find anchors: href=".../download/...something.zip" or just any .zip with scats
+        for m in re.finditer(r'href=["\']([^"\']*\.zip)["\']', text, flags=re.IGNORECASE):
+            href = m.group(1)
+            if not href:
+                continue
+            url = _abs_url(base, href)
+            # sanity filter: looks like scats{month}{year}.zip or similar
+            if "scats" in url.lower() and url.lower().endswith(".zip"):
+                links.append(url)
+
+    # Dedup preserving order
+    seen = set()
+    deduped = []
+    for u in links:
+        if u not in seen:
+            seen.add(u)
+            deduped.append(u)
+    return deduped
 
 
-def download_scats_zip(month: str, year: int, dest_dir: Path | str = "data/raw", url: str | None = None) -> Path:
+def download_scats_zip(month: str, year: int,
+                       dest_dir: Path | str = "data/raw",
+                       url: str | None = None) -> Path:
+    """
+    Download a SCATS monthly ZIP. If 'url' is given, use it directly.
+    Otherwise:
+      1) scrape the known dataset pages,
+      2) rank links by month/year tokens,
+      3) try downloading in order until one succeeds.
+    """
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    candidates: list[str]
+
     if url:
         candidates = [url]
     else:
-        filenames = _candidate_filenames(month, year)
-        candidates = [f"{base}/{fname}" for base in BASE_URLS for fname in filenames]
+        # Rank links from dataset pages
+        ranked = find_scats_zip_links(DATASET_PAGES, month=month, year=year)
+        # If nothing scored well, just gather everything we can
+        candidates = ranked or get_scats_download_links(DATASET_PAGES + SEARCH_PAGES)
 
-        # Scrape listing pages for .zip links and add to candidate URLs
-        scraped = get_scats_download_links(BASE_URLS)
-        # Prefer links that include year and month tokens
-        month_tokens = [month, month[:3], month.capitalize(), month[:3].capitalize(), month.upper()]
-        month_tokens = list(dict.fromkeys([m for m in month_tokens if m]))
-        preferred = [u for u in scraped if str(year) in u and any(m in u for m in month_tokens)]
-        others = [u for u in scraped if u not in preferred]
-        candidates = preferred + others + candidates
+        # As an absolute last resort, try a very loose match by year only
+        if not candidates and year:
+            candidates = [u for u in get_scats_download_links(DATASET_PAGES + SEARCH_PAGES) if str(year) in u]
 
     last_error: Exception | None = None
     for cand in candidates:
         try:
             r = requests.get(cand, timeout=60)
-            if r.status_code == 200 and r.content:
-                # Use the last path segment as filename if present
-                name = Path(cand).name or f"SCATS_Volumes_{month}{year}.zip"
-                out_path = dest_dir / name
-                out_path.write_bytes(r.content)
-                return out_path
+            r.raise_for_status()
+            # naive ZIP signature check
+            if not r.content or not cand.lower().endswith(".zip"):
+                continue
+            name = Path(cand).name or f"scats{month}{year}.zip"
+            out_path = dest_dir / name
+            out_path.write_bytes(r.content)
+            return out_path
         except Exception as e:
             last_error = e
             continue
 
     hint = (
-        "Could not download SCATS ZIP automatically. Provide a direct URL via 'url=', "
-        "or download manually from the SmartDublin portal and pass the local path to read_scats_zip()."
+        "Could not download a SCATS ZIP automatically. "
+        "Try passing a direct resource URL from the dataset page via 'url='."
     )
     if last_error:
         raise RuntimeError(hint) from last_error
     raise RuntimeError(hint)
-
 
 def read_scats_zip(zip_path: Path | str) -> pd.DataFrame:
     """Read the SCATS CSV inside the ZIP and return a tidy DataFrame.
@@ -184,36 +231,68 @@ def load_sample_flow(dest_dir: Path | str = "data/raw", url: str | None = None) 
     return read_scats_zip(zip_path)
 
 
-def get_scats_download_links(pages: List[str] | str) -> List[str]:
-    """Scrape one or more HTML pages and return absolute URLs to ZIP files.
 
-    Uses a lightweight href regex, avoiding additional HTML parsing dependencies.
+
+def find_scats_zip_links(pages: List[str] | str, month: Optional[str] = None, year: Optional[int] = None) -> List[str]:
+    """Scrape dataset pages and return likely SCATS ZIP links, ranked.
+
+    - Accepts one or more page URLs (dataset pages or listings).
+    - Matches anchors like the SmartDublin "Go to resource" buttons:
+      <a class="btn btn-md btn-primary" href=".../download/.../scatsjanuary2024.zip">.
+    - If month and/or year are provided, prioritize links that contain these tokens.
     """
-    if isinstance(pages, str):
-        pages = [pages]
-    links: List[str] = []
-    href_re = re.compile(r'href=["\']([^"\']+)["\']', re.IGNORECASE)
-    for base in pages:
+    links = get_scats_download_links(pages)
+    if not links:
+        return links
+    if month is None and year is None:
+        return links
+    tokens: List[str] = []
+    if year is not None:
+        tokens.append(str(year))
+    if month:
+        tokens.extend([month, month[:3], month.capitalize(), month[:3].capitalize(), month.upper()])
+    tokens = [t for t in tokens if t]
+    scored: List[tuple[int, str]] = []
+    for url in links:
+        score = sum(1 for t in tokens if t in url)
+        scored.append((score, url))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [u for _, u in scored]
+
+
+def read_site_coords_csv(path: Path | str,
+                         lat_col: str = "lat",
+                         lon_col: str = "lon",
+                         id_col: str = "site_id") -> Dict[int, Tuple[float, float]]:
+    """Read SCATS site coordinates CSV and return mapping id -> (lat, lon).
+
+    The CSV should include site ids and latitude/longitude columns. Common fallbacks
+    for columns will be tried if the provided names are not found.
+    """
+    df = pd.read_csv(path)
+    # Resolve columns
+    def first(cols: List[str]) -> Optional[str]:
+        for c in cols:
+            if c in df.columns:
+                return c
+        return None
+
+    id_c = id_col if id_col in df.columns else first(["site_id", "Site ID", "siteid", "id"])
+    lat_c = lat_col if lat_col in df.columns else first(["lat", "latitude", "y"])
+    lon_c = lon_col if lon_col in df.columns else first(["lon", "lng", "longitude", "x"])
+    if not (id_c and lat_c and lon_c):
+        raise ValueError("Site coords CSV must include site_id, lat, lon columns (with common fallbacks)")
+
+    out: Dict[int, Tuple[float, float]] = {}
+    for _, row in df.iterrows():
         try:
-            resp = requests.get(base, timeout=30)
-            if resp.status_code != 200:
-                continue
-            for m in href_re.finditer(resp.text):
-                href = m.group(1)
-                if href.lower().endswith(".zip") and "SCATS" in href:
-                    abs_url = urljoin(base + ("/" if not base.endswith("/") else ""), href)
-                    links.append(abs_url)
+            sid = int(row[id_c])
+            lat = float(row[lat_c])
+            lon = float(row[lon_c])
         except Exception:
             continue
-    # de-duplicate preserving order
-    seen = set()
-    out: List[str] = []
-    for u in links:
-        if u not in seen:
-            seen.add(u)
-            out.append(u)
+        out[sid] = (lat, lon)
     return out
-
 
 __all__ = [
     "download_scats_zip",
@@ -221,6 +300,8 @@ __all__ = [
     "map_sites_to_nodes",
     "load_sample_flow",
     "get_scats_download_links",
+    "find_scats_zip_links",
+    "read_site_coords_csv",
 ]
 
 

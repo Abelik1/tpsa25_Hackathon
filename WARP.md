@@ -20,7 +20,7 @@ python -m traffic_model.cli build --place "Dublin, Ireland" --out data/processed
 python -m traffic_model.cli simplify --in data/processed/dublin.graphml --out data/processed/dublin_simplified.graphml
 
 # Attach flow time-series data to graph nodes
-python -m traffic_model.cli attach-flow --graph data/processed/dublin_simplified.graphml --flows examples/sample_flows.csv --out data/processed/dublin_with_flows.graphml
+python -m traffic_model.cli attach-flow --graph data/processed/dublin_simplified.graphml --flows data/sample_flows.csv --out data/processed/dublin_with_flows.graphml
 ```
 
 ### Development and Testing
@@ -29,7 +29,18 @@ python -m traffic_model.cli attach-flow --graph data/processed/dublin_simplified
 pip install -e .
 
 # Run all tests
-pytest -q
+pytest tests/ -v
+
+# Run individual test files
+python tests/test_imports.py
+python tests/test_data_fetch.py
+python tests/test_flows.py
+python tests/test_load_graph.py
+python tests/test_neighborhoods.py
+python tests/test_viz.py
+
+# Run the comprehensive integration test
+python tests/quick_test.py
 
 # Check dependencies are available
 python -c "import osmnx, networkx, pandas, folium, typer; print('All dependencies available')"
@@ -114,3 +125,30 @@ pip freeze > requirements.txt
 - **math**: Mathematical utilities (standard library)
 
 The codebase follows a functional programming approach with clear separation between data loading, computation, and visualization phases.
+
+## Recent Fixes and Troubleshooting
+
+### Import Issues Fixed
+- Fixed missing `get_scats_download_links` and `find_scats_zip_links` imports in `__init__.py`
+- Added proper BeautifulSoup import handling with fallback in `data_fetch.py`
+- Removed duplicate function definitions in `data_fetch.py`
+
+### Test Issues Fixed
+- Fixed regex pattern for SCATS ZIP link detection
+- Fixed monkeypatch in test_data_fetch.py to target correct module
+- Added missing `raise_for_status` method to fake response objects in tests
+- Fixed NetworkX `add_edge` duplicate key argument issue in `load_graph.py`
+
+### Test Status
+All unit tests are now passing:
+- `test_imports.py` ✅
+- `test_data_fetch.py` ✅ (2 tests)
+- `test_flows.py` ✅
+- `test_load_graph.py` ✅
+- `test_neighborhoods.py` ✅
+- `test_viz.py` ✅
+
+### Common Issues
+- If SCATS data download fails, ensure network connectivity to SmartDublin portal
+- Graph CSV files (data/node_data.csv, data/edges_data.csv) must exist for integration tests
+- Some integration tests may be slow due to graph processing algorithms

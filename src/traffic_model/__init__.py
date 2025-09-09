@@ -7,7 +7,7 @@ from .neighborhood import (
     detect_and_collapse,
 )
 from .viz import save_folium_flow_map
-from .data_fetch import download_scats_zip, read_scats_zip, map_sites_to_nodes, load_sample_flow, get_scats_download_links
+from .data_fetch import download_scats_zip, read_scats_zip, map_sites_to_nodes, load_sample_flow, get_scats_download_links, find_scats_zip_links
 
 __all__ = [
     "load_graph_from_csv",
@@ -21,6 +21,7 @@ __all__ = [
     "map_sites_to_nodes",
     "load_sample_flow",
     "get_scats_download_links",
+    "find_scats_zip_links",
 ]
 
 """Traffic Model package.

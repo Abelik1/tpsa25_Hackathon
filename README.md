@@ -23,7 +23,7 @@ pip install -r requirements.txt
 python -m traffic_model.cli --help
 python -m traffic_model.cli build --place "Dublin, Ireland" --out data/processed/dublin.graphml
 python -m traffic_model.cli simplify --in data/processed/dublin.graphml --out data/processed/dublin_simplified.graphml
-python -m traffic_model.cli attach-flow --graph data/processed/dublin_simplified.graphml --flows examples/sample_flows.csv --out data/processed/dublin_with_flows.graphml
+python -m traffic_model.cli attach-flow --graph data/processed/dublin_simplified.graphml --flows data/sample_flows.csv --out data/processed/dublin_with_flows.graphml
 ```
 
 4) Run tests

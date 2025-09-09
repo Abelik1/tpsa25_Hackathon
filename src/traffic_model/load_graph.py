@@ -182,7 +182,10 @@ def load_graph_from_csv(nodes_csv: Path | str, edges_csv: Path | str, edges_out_
                 key = int(key)
             except Exception:
                 pass
-            G.add_edge(u, v, key=key, **edge_attrs)
+            # Remove key from edge_attrs to avoid duplicate keyword argument
+            edge_attrs_copy = edge_attrs.copy()
+            edge_attrs_copy.pop(key_col, None)
+            G.add_edge(u, v, key=key, **edge_attrs_copy)
         else:
             # Let MultiDiGraph assign a new parallel edge key automatically
             G.add_edge(u, v, **edge_attrs)

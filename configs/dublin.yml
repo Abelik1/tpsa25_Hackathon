@@ -7,7 +7,7 @@ simplify:
   out: "data/processed/dublin_simplified.graphml"
 flows:
   graph: "data/processed/dublin_simplified.graphml"
-  csv: "examples/sample_flows.csv"
+  csv: "data/sample_flows.csv"
   out: "data/processed/dublin_with_flows.graphml"
 
 
