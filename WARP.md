@@ -4,39 +4,35 @@ This file provides guidance to WARP (warp.dev) when working with code in this re
 
 ## Project Overview
 
-This is a route animation tool built for the TPSA25 Hackathon that visualizes pathfinding on real-world street networks. The project uses OSMnx to download OpenStreetMap data, NetworkX for graph algorithms, and Matplotlib for animated visualizations. The main script `t2.py` creates smooth animated routes between two geographic points, showing either shortest or fastest paths.
+This is a traffic modeling system built for the TPSA25 Hackathon that focuses on infrastructure optimization. The project builds map-overlay traffic models with junction nodes and neighborhood simplification into supernodes. It stores flow time-series at nodes/supernodes, runs analyses using graph algorithms, and provides interactive visualizations on maps using Folium and OSMnx.
 
 ## Common Commands
 
-### Running the Route Animation
+### Traffic Model CLI
 ```bash
-# Basic usage with default Dublin coordinates
-python t2.py
+# View available commands
+python -m traffic_model.cli --help
 
-# Custom location and coordinates
-python t2.py --place "San Francisco, USA" --origin "37.7749,-122.4194" --dest "37.7849,-122.4094"
+# Build a street graph from OpenStreetMap
+python -m traffic_model.cli build --place "Dublin, Ireland" --out data/processed/dublin.graphml
 
-# Generate fastest route (by travel time) instead of shortest
-python t2.py --fastest
+# Simplify graph by grouping neighborhoods into supernodes
+python -m traffic_model.cli simplify --in data/processed/dublin.graphml --out data/processed/dublin_simplified.graphml
 
-# Save animation as GIF or MP4
-python t2.py --save route_animation.gif
-python t2.py --save route_animation.mp4 --fps 30
-
-# Adjust animation speed and frame timing
-python t2.py --speed 15.0 --interval 30
+# Attach flow time-series data to graph nodes
+python -m traffic_model.cli attach-flow --graph data/processed/dublin_simplified.graphml --flows examples/sample_flows.csv --out data/processed/dublin_with_flows.graphml
 ```
 
-### Testing and Development
+### Development and Testing
 ```bash
-# Check script help and options
-python t2.py --help
+# Install package in development mode
+pip install -e .
 
-# Test dependencies are available
-python -c "import osmnx, networkx, matplotlib; print('All dependencies available')"
+# Run all tests
+pytest -q
 
-# Check Python version
-python --version
+# Check dependencies are available
+python -c "import osmnx, networkx, pandas, folium, typer; print('All dependencies available')"
 ```
 
 ### Environment Setup
@@ -61,13 +57,14 @@ deactivate
 # Create new virtual environment (if needed)
 python -m venv venv
 
-# Install individual packages (if not using requirements.txt)
-pip install osmnx networkx matplotlib pillow
+# Install all dependencies from requirements.txt (recommended)
+pip install -r requirements.txt
 
-# Generate requirements.txt from current environment
+# Install additional development dependencies
+pip install pytest
+
+# Update requirements.txt after adding dependencies
 pip freeze > requirements.txt
-
-# Note: ffmpeg needs to be installed separately for MP4 output
 ```
 
 ## Architecture and Code Structure
