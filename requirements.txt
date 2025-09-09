@@ -1,1 +1,4 @@
-scikit-learn
+osmnx>=1.6.0
+networkx>=3.0
+matplotlib>=3.6.0
+pillow>=9.0.0

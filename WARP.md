@@ -39,14 +39,35 @@ python -c "import osmnx, networkx, matplotlib; print('All dependencies available
 python --version
 ```
 
+### Environment Setup
+```bash
+# Activate the virtual environment
+# On Windows (PowerShell)
+venv\Scripts\Activate.ps1
+# On Windows (Command Prompt)
+venv\Scripts\activate.bat
+# On macOS/Linux
+source venv/bin/activate
+
+# Install dependencies from requirements.txt
+pip install -r requirements.txt
+
+# Deactivate virtual environment when done
+deactivate
+```
+
 ### Package Management
 ```bash
-# Install required dependencies (if missing)
-pip install osmnx networkx matplotlib
+# Create new virtual environment (if needed)
+python -m venv venv
 
-# For additional animation codecs
-pip install pillow  # for GIF output
-# ffmpeg needs to be installed separately for MP4 output
+# Install individual packages (if not using requirements.txt)
+pip install osmnx networkx matplotlib pillow
+
+# Generate requirements.txt from current environment
+pip freeze > requirements.txt
+
+# Note: ffmpeg needs to be installed separately for MP4 output
 ```
 
 ## Architecture and Code Structure
